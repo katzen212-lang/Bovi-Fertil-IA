@@ -108,6 +108,200 @@ def hash_password(password):
 
 db = cargar_base_datos()
 
+HISTORIAL_IMG_DIR = os.path.join(DATA_DIR, "historial_evidencias")
+os.makedirs(HISTORIAL_IMG_DIR, exist_ok=True)
+
+
+def guardar_registro_completo(
+    db: dict,
+    usuario: str,
+    modo: str,
+    toro: str,
+    raza: str,
+    vol_ml: float,
+    conf: float,
+    iou: float,
+    conteos: dict,
+    metricas: dict,
+    img_original: Image.Image | None = None,
+    img_anotada: Image.Image | None = None,
+) -> str:
+    """Guarda el registro clínico completo junto con las imágenes en disco."""
+    eval_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:18]
+    ruta_orig = ""
+    ruta_yolo = ""
+
+    if img_original is not None:
+        ruta_orig = os.path.join(HISTORIAL_IMG_DIR, f"{eval_id}_orig.jpg")
+        img_original.convert("RGB").save(ruta_orig, format="JPEG", quality=85)
+
+    if img_anotada is not None:
+        ruta_yolo = os.path.join(HISTORIAL_IMG_DIR, f"{eval_id}_yolo.jpg")
+        img_anotada.convert("RGB").save(ruta_yolo, format="JPEG", quality=85)
+
+    registro = {
+        "id": eval_id,
+        "fecha": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "usuario": usuario,
+        "modo": modo,
+        "toro": toro,
+        "raza": raza,
+        "vol_ml": float(vol_ml),
+        "conf": float(conf),
+        "iou": float(iou),
+        "conteos": conteos,
+        "total": metricas["total_espermatozoides"],
+        "normales": metricas["normales"],
+        "anormales": metricas["anormales"],
+        "suciedad": metricas["suciedad"],
+        "normales_pct": metricas["pct_normal"],
+        "anormales_pct": metricas["pct_anormal"],
+        "diagnostico": metricas["diagnostico"],
+        "concentracion_est": metricas["concentracion_est"],
+        "dosis_viables": metricas["dosis_viables"],
+        "img_orig_path": ruta_orig,
+        "img_yolo_path": ruta_yolo,
+    }
+
+    db.setdefault("historial", []).append(registro)
+    guardar_base_datos(db)
+    return eval_id
+
+
+def renderizar_historial_completo(db: dict, usuario_actual: str):
+    """Muestra el listado general y permite abrir el expediente completo de cada análisis."""
+    st.markdown("## 📂 Historial Clínico y Expedientes de Análisis")
+
+    registros = db.get("historial", [])
+    if not registros:
+        st.info("Aún no hay evaluaciones guardadas. Analiza una muestra y pulsa **Guardar Evaluación** para archivarla aquí.")
+        return
+
+    # Filtros rápidos
+    f1, f2, f3 = st.columns([2, 1, 1])
+    filtro_toro = f1.text_input("🔍 Buscar por ID de Toro o Raza", placeholder="Ej. TORO-IMG-01 o Brahman")
+    filtro_modo = f2.selectbox("Modo", ["Todos", "Imagen", "Video (15s)", "Cámara Web"])
+    solo_mios = f3.checkbox("Solo mis análisis", value=False)
+
+    filtrados = []
+    for idx, reg in enumerate(registros):
+        if solo_mios and reg.get("usuario") != usuario_actual:
+            continue
+        if filtro_modo != "Todos" and filtro_modo.lower() not in str(reg.get("modo", "")).lower():
+            continue
+        texto_busq = f"{reg.get('toro', '')} {reg.get('raza', '')}".lower()
+        if filtro_toro.strip() and filtro_toro.strip().lower() not in texto_busq:
+            continue
+        filtrados.append((idx, reg))
+
+    if not filtrados:
+        st.warning("No hay registros que coincidan con ese filtro.")
+        return
+
+    # Tabla resumen (más recientes primero)
+    filtrados_rev = list(reversed(filtrados))
+    resumen_rows = [
+        {
+            "Fecha": r.get("fecha", "-"),
+            "Toro": r.get("toro", "-"),
+            "Raza": r.get("raza", "-"),
+            "Modo": r.get("modo", "-"),
+            "Espermatozoides": r.get("total", 0),
+            "Normal (%)": f"{r.get('normales_pct', 0)}%",
+            "Dosis Est.": r.get("dosis_viables", 0),
+            "Diagnóstico": r.get("diagnostico", "-"),
+            "Evaluador": r.get("usuario", "-"),
+        }
+        for _, r in filtrados_rev
+    ]
+    st.dataframe(pd.DataFrame(resumen_rows), use_container_width=True, hide_index=True)
+
+    st.markdown("---")
+    st.markdown("### 🗂️ Abrir Expediente de Análisis")
+
+    opciones = {
+        f"{r.get('fecha', '')} | {r.get('toro', 'Sin ID')} ({r.get('raza', '-')}) — {r.get('modo', '')} [{r.get('diagnostico', '')}]": (idx_real, r)
+        for idx_real, r in filtrados_rev
+    }
+    seleccion = st.selectbox("Selecciona un análisis archivado para abrir su expediente:", list(opciones.keys()))
+    idx_real, reg = opciones[seleccion]
+
+    # Encabezado del expediente
+    st.markdown(
+        f"""
+        <div class="report-container">
+            <div class="report-header">
+                <h3>🧬 EXPEDIENTE ANDROLÓGICO: {reg.get('toro', 'N/A')} ({reg.get('raza', 'N/A')})</h3>
+                <p><b>Fecha:</b> {reg.get('fecha', '-')} &nbsp;|&nbsp; <b>Modo:</b> {reg.get('modo', '-')} &nbsp;|&nbsp;
+                <b>Evaluador:</b> {reg.get('usuario', '-')} &nbsp;|&nbsp; <b>Volumen:</b> {reg.get('vol_ml', 5.0)} mL &nbsp;|&nbsp;
+                <b>Confianza YOLOv8:</b> {reg.get('conf', 0.30)}</p>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Evidencia visual guardada (Original vs Detección YOLOv8)
+    ruta_orig = reg.get("img_orig_path", "")
+    ruta_yolo = reg.get("img_yolo_path", "")
+    tiene_orig = bool(ruta_orig and os.path.exists(ruta_orig))
+    tiene_yolo = bool(ruta_yolo and os.path.exists(ruta_yolo))
+
+    if tiene_orig or tiene_yolo:
+        col_i1, col_i2 = st.columns(2)
+        with col_i1:
+            if tiene_orig:
+                st.image(Image.open(ruta_orig), caption="Muestra Original Archivada", use_container_width=True)
+        with col_i2:
+            if tiene_yolo:
+                st.image(Image.open(ruta_yolo), caption="Detección Morfológica YOLOv8 Archivada", use_container_width=True)
+    else:
+        st.caption("ℹ️ Este registro antiguo se guardó antes de activar el archivo fotográfico.")
+
+    # Tarjetas de métricas del expediente
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Espermatozoides", reg.get("total", 0), delta=f"Suciedad: {reg.get('suciedad', 0)}", delta_color="off")
+    pct_norm = float(reg.get("normales_pct", 0))
+    m2.metric(
+        "Morfología Normal",
+        f"{pct_norm}%",
+        delta=reg.get("diagnostico", "-"),
+        delta_color="normal" if pct_norm >= 70 else "inverse",
+    )
+    m3.metric("Anómalos", f"{reg.get('anormales_pct', 0)}%", delta=f"{reg.get('anormales', 0)} cel.", delta_color="off")
+    m4.metric("Dosis Viables Est.", f"{reg.get('dosis_viables', 0)} pajuelas", delta=f"{reg.get('concentracion_est', 0)} M/mL", delta_color="off")
+
+    # Reconstrucción de la tabla de 9 clases si el registro tiene conteos
+    conteos_guardados = reg.get("conteos")
+    if conteos_guardados:
+        st.markdown("### 📊 Desglose Morfológico Archivado (9 Clases)")
+        met_rec = calcular_metricas_morfologia(conteos_guardados, vol_eyaculado_ml=float(reg.get("vol_ml", 5.0)))
+        st.dataframe(met_rec["tabla_df"], use_container_width=True, hide_index=True)
+
+    # Acciones sobre el expediente (Descargar CSV/Resumen o Eliminar)
+    b1, b2 = st.columns(2)
+    with b1:
+        if conteos_guardados:
+            csv_bytes = met_rec["tabla_df"].to_csv(index=False).encode("utf-8")
+            st.download_button(
+                label="📥 Descargar Tabla del Expediente (CSV)",
+                data=csv_bytes,
+                file_name=f"expediente_{reg.get('toro', 'toro')}_{reg.get('id', '')}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+    with b2:
+        if st.button("🗑️ Eliminar este expediente", key=f"del_exp_{idx_real}", use_container_width=True):
+            for p in (ruta_orig, ruta_yolo):
+                if p and os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+            db["historial"].pop(idx_real)
+            guardar_base_datos(db)
+            st.rerun()
+
 # ==========================================
 # MOTOR YOLOv8-SEG (9 CLASES MORFOLÓGICAS)
 # ==========================================
@@ -865,19 +1059,21 @@ elif menu == "📸 Análisis por Imagen":
         col_b1, col_b2, col_b3 = st.columns(3)
         with col_b1:
                     if st.button("💾 Guardar Evaluación (Imagen)"):
-                        nuevo_registro = {
-                            "usuario": st.session_state.username,
-                            "fecha": str(datetime.date.today()),
-                            "toro": toro_img,
-                            "tipo": f"Imagen YOLOv8 ({raza_img})",
-                            "normal_%": f"{m['pct_normal']}%",
-                            "espermatozoides": m["total_espermatozoides"],
-                            "diagnostico": m["diagnostico"],
-                        }
-                        db["historial"].append(nuevo_registro)
-                        guardar_base_datos(db)
-                        st.success("✅ ¡Evaluación guardada en historial!")
-
+                        eval_id = guardar_registro_completo(
+                            db=db,
+                            usuario=st.session_state.username,
+                            modo="Imagen",
+                            toro=toro_img,
+                            raza=raza_img,
+                            vol_ml=vol_eyaculado,
+                            conf=conf_yolo,
+                            iou=iou_yolo,
+                            conteos=res["conteos"],
+                            metricas=m,
+                            img_original=img,
+                            img_anotada=res["imagen_anotada"],
+                        )
+                        st.success(f"✅ Expediente {eval_id} archivado en Historial Clínico.")
         with col_b2:
                     if st.button("👁️ Ver Reporte en Pantalla (Imagen)"):
                         st.session_state.mostrar_reporte_img = True
@@ -987,19 +1183,22 @@ elif menu == "🎥 Análisis por Video (15s Lab)":
 
                 st.dataframe(m["tabla_df"], use_container_width=True, hide_index=True)
 
-                col_acc1, col_acc2, col_acc3 = st.columns(3)
-                with col_acc1:
-                    if st.button("💾 Guardar en Historial (Video)"):
-                        registro_video = {
-                            "usuario": st.session_state.username,
-                            "fecha": str(datetime.date.today()),
-                            "toro": toro_id,
-                            "tipo": f"Video 15s YOLOv8 ({raza_val})",
-                            "normal_%": f"{m['pct_normal']}%",
-                            "espermatozoides": m["total_espermatozoides"],
-                            "diagnostico": m["diagnostico"],
-                        }
-                        db["historial"].append(registro_video)
+                if st.button("💾 Guardar en Historial (Video)"):
+                        eval_id = guardar_registro_completo(
+                            db=db,
+                            usuario=st.session_state.username,
+                            modo="Video (15s)",
+                            toro=toro_id,
+                            raza=raza_val,
+                            vol_ml=vol_eyaculado,
+                            conf=conf_yolo,
+                            iou=iou_yolo,
+                            conteos=res_v["conteos"],
+                            metricas=m,
+                            img_original=None,
+                            img_anotada=res_v.get("frame_muestra"),
+                        )
+                        st.success(f"✅ Expediente {eval_id} archivado en Historial Clínico.")
                         guardar_base_datos(db)
                         st.success("✅ ¡Resultado guardado en historial!")
 
@@ -1038,7 +1237,7 @@ elif menu == "🎥 Análisis por Video (15s Lab)":
 # 4. CÁMARA WEB EN VIVO
 # ------------------------------------------
 elif menu == "🔴 Cámara Web en Vivo":
-    st.header("🔴 Módulo de Cámara Web / Microscopio en Directo (YOLOv8-Seg)")
+    st.header("🔴 Módulo de Cámara Web / Microscopio en Directo (YOLOv8)")
 
     col_c1, col_c2, col_c3 = st.columns(3)
     with col_c1:
@@ -1057,7 +1256,7 @@ elif menu == "🔴 Cámara Web en Vivo":
         if modelo_yolo is None:
             st.error("❌ Carga tu `best.pt` en `models/best.pt` o desde el panel lateral para analizar la captura.")
         else:
-            with st.spinner("🧠 Segmentando captura con YOLOv8-Seg..."):
+            with st.spinner("🧠 Analizando captura con YOLOv8..."):
                 res_c = analizar_imagen_yolo(
                     img_cam, modelo_yolo, conf=conf_yolo, iou=iou_yolo, vol_eyaculado_ml=vol_eyaculado
                 )
@@ -1066,41 +1265,47 @@ elif menu == "🔴 Cámara Web en Vivo":
             m = res_c["metricas"]
 
             col_vc1, col_vc2 = st.columns(2)
-        with col_vc1:
-             st.image(img_cam, caption="Captura Original", use_container_width=True)
-        with col_vc2:
-             st.image(res_c["imagen_anotada"], caption="Detección Morfológica YOLOv8", use_container_width=True)
+            with col_vc1:
+                st.image(img_cam, caption="Captura Original", use_container_width=True)
+            with col_vc2:
+                st.image(res_c["imagen_anotada"], caption="Detección Morfológica YOLOv8", use_container_width=True)
 
-             st.markdown("### 📊 Resumen de Análisis en Directo")
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Espermatozoides", m["total_espermatozoides"], delta=f"Suciedad: {m['suciedad']}")
-        m2.metric("Morfología Normal", f"{m['pct_normal']}%", delta=m["diagnostico"])
-        m3.metric("Anómalos", f"{m['pct_anormal']}%", delta=f"{m['anormales']} cel.")
-        m4.metric("Dosis Viables Est.", f"{m['dosis_viables']} pajuelas")
+            st.markdown("### 📊 Resumen de Análisis en Directo")
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Espermatozoides", m["total_espermatozoides"], delta=f"Suciedad: {m['suciedad']}", delta_color="off")
+            m2.metric(
+                "Morfología Normal",
+                f"{m['pct_normal']}%",
+                delta=m["diagnostico"],
+                delta_color="normal" if m["pct_normal"] >= 70 else "inverse",
+            )
+            m3.metric("Anómalos", f"{m['pct_anormal']}%", delta=f"{m['anormales']} cel.", delta_color="off")
+            m4.metric("Dosis Viables Est.", f"{m['dosis_viables']} pajuelas")
 
-        st.dataframe(m["tabla_df"], use_container_width=True, hide_index=True)
-
-        col_acc1, col_acc2, col_acc3 = st.columns(3)
-        with col_acc1:
+            col_acc1, col_acc2, col_acc3 = st.columns(3)
+            with col_acc1:
                 if st.button("💾 Guardar en Historial (Cámara)"):
-                    registro_cam = {
-                        "usuario": st.session_state.username,
-                        "fecha": str(datetime.date.today()),
-                        "toro": toro_cam,
-                        "tipo": f"Cámara YOLOv8 ({raza_cam})",
-                        "normal_%": f"{m['pct_normal']}%",
-                        "espermatozoides": m["total_espermatozoides"],
-                        "diagnostico": m["diagnostico"],
-                    }
-                    db["historial"].append(registro_cam)
-                    guardar_base_datos(db)
-                    st.success("✅ ¡Resultado guardado en historial!")
+                    eval_id = guardar_registro_completo(
+                        db=db,
+                        usuario=st.session_state.username,
+                        modo="Cámara Web",
+                        toro=toro_cam,
+                        raza=raza_cam,
+                        vol_ml=vol_eyaculado,
+                        conf=conf_yolo,
+                        iou=iou_yolo,
+                        conteos=res_c["conteos"],
+                        metricas=m,
+                        img_original=img_cam,
+                        img_anotada=res_c["imagen_anotada"],
+                    )
+                    st.success(f"✅ Expediente {eval_id} archivado en Historial Clínico.")
 
-        with col_acc2:
+            with col_acc2:
                 if st.button("👁️ Ver Reporte en Pantalla (Cámara)"):
                     st.session_state.mostrar_reporte_cam = True
 
-        with col_acc3:
+            with col_acc3:
                 if st.button("📄 Generar Archivo PDF (Cámara)"):
                     pdf_path = os.path.join(DATA_DIR, f"reporte_cam_{toro_cam}.pdf")
                     generar_pdf_oficial(
@@ -1115,8 +1320,8 @@ elif menu == "🔴 Cámara Web en Vivo":
                     st.session_state.pdf_generado = pdf_path
                     st.success("✅ ¡PDF de cámara generado!")
 
-                if st.session_state.pdf_generado and "reporte_cam_" in st.session_state.pdf_generado:
-                 with open(st.session_state.pdf_generado, "rb") as archivo_pdf:
+            if st.session_state.pdf_generado and "reporte_cam_" in st.session_state.pdf_generado:
+                with open(st.session_state.pdf_generado, "rb") as archivo_pdf:
                     st.download_button(
                         label="📥 Descargar Reporte Oficial en PDF (Cámara)",
                         data=archivo_pdf,
@@ -1124,27 +1329,13 @@ elif menu == "🔴 Cámara Web en Vivo":
                         mime="application/pdf",
                     )
 
-                if st.session_state.mostrar_reporte_cam:
-                    renderizar_reporte_html(toro_cam, raza_cam, evaluador_cam, "CÁMARA WEB", m)
-
+            if st.session_state.mostrar_reporte_cam:
+                renderizar_reporte_html(toro_cam, raza_cam, evaluador_cam, "CÁMARA WEB", m)
 # ------------------------------------------
 # 5. HISTORIAL Y REPORTES
 # ------------------------------------------
 elif menu == "Historial y Reportes":
-    st.header(f"📋 Historial de Evaluaciones de {st.session_state.username}")
-
-    historial_usuario = [
-        h for h in db["historial"] if h["usuario"] == st.session_state.username
-    ]
-
-    if historial_usuario:
-        df_usuario = pd.DataFrame(historial_usuario)
-        df_mostrar = df_usuario.drop(columns=["usuario"])
-        st.dataframe(df_mostrar, use_container_width=True)
-    else:
-        st.info(
-            "ℹ️ Aún no tienes evaluaciones registradas. Realiza un análisis y guárdalo para verlo aquí."
-        )
+    renderizar_historial_completo(db, st.session_state.username)
 
 # ------------------------------------------
 # 6. CONFIGURACIÓN
