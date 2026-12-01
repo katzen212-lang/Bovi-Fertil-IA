@@ -846,26 +846,24 @@ elif menu == "📸 Análisis por Imagen":
                 res = st.session_state.res_img
                 m = res["metricas"]
 
-                c_orig, c_yolo, c_heat = st.columns(3)
+                c_orig, c_yolo = st.columns(2)
                 with c_orig:
-                    st.image(img, caption="Muestra Original", use_container_width=True)
+                 st.image(img, caption="Muestra Original", use_container_width=True)
                 with c_yolo:
-                    st.image(res["imagen_anotada"], caption="Segmentación YOLOv8-Seg", use_container_width=True)
-                with c_heat:
-                    st.image(res["heatmap"], caption="Mapa de Calor de Densidad", use_container_width=True)
+                 st.image(res["imagen_anotada"], caption="Detección Morfológica YOLOv8", use_container_width=True)
 
                 st.markdown("### 📊 Métricas Morfológicas Reales (YOLOv8-Seg)")
-                m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Espermatozoides", m["total_espermatozoides"], delta=f"Suciedad: {m['suciedad']}")
-                m2.metric("Morfología Normal", f"{m['pct_normal']}%", delta=m["diagnostico"])
-                m3.metric("Anómalos", f"{m['pct_anormal']}%", delta=f"{m['anormales']} cel.")
-                m4.metric("Dosis Viables Est.", f"{m['dosis_viables']} pajuelas")
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Espermatozoides", m["total_espermatozoides"], delta=f"Suciedad: {m['suciedad']}")
+        m2.metric("Morfología Normal", f"{m['pct_normal']}%", delta=m["diagnostico"])
+        m3.metric("Anómalos", f"{m['pct_anormal']}%", delta=f"{m['anormales']} cel.")
+        m4.metric("Dosis Viables Est.", f"{m['dosis_viables']} pajuelas")
 
-                st.markdown("### 🧬 Desglose de las 9 Clases")
-                st.dataframe(m["tabla_df"], use_container_width=True, hide_index=True)
+        st.markdown("### 🧬 Desglose de las 9 Clases")
+        st.dataframe(m["tabla_df"], use_container_width=True, hide_index=True)
 
-                col_b1, col_b2, col_b3 = st.columns(3)
-                with col_b1:
+        col_b1, col_b2, col_b3 = st.columns(3)
+        with col_b1:
                     if st.button("💾 Guardar Evaluación (Imagen)"):
                         nuevo_registro = {
                             "usuario": st.session_state.username,
@@ -880,11 +878,11 @@ elif menu == "📸 Análisis por Imagen":
                         guardar_base_datos(db)
                         st.success("✅ ¡Evaluación guardada en historial!")
 
-                with col_b2:
+        with col_b2:
                     if st.button("👁️ Ver Reporte en Pantalla (Imagen)"):
                         st.session_state.mostrar_reporte_img = True
 
-                with col_b3:
+        with col_b3:
                     if st.button("📄 Generar PDF Oficial (Imagen)"):
                         pdf_path = os.path.join(DATA_DIR, f"reporte_img_{toro_img}.pdf")
                         generar_pdf_oficial(
@@ -899,8 +897,8 @@ elif menu == "📸 Análisis por Imagen":
                         st.session_state.pdf_generado = pdf_path
                         st.success("✅ ¡PDF generado con resultados reales!")
 
-                if st.session_state.pdf_generado and "reporte_img_" in st.session_state.pdf_generado:
-                    with open(st.session_state.pdf_generado, "rb") as archivo_pdf:
+                    if st.session_state.pdf_generado and "reporte_img_" in st.session_state.pdf_generado:
+                     with open(st.session_state.pdf_generado, "rb") as archivo_pdf:
                         st.download_button(
                             label="📥 Descargar Reporte en PDF (Imagen)",
                             data=archivo_pdf,
@@ -908,8 +906,8 @@ elif menu == "📸 Análisis por Imagen":
                             mime="application/pdf",
                         )
 
-                if st.session_state.mostrar_reporte_img:
-                    renderizar_reporte_html(
+                     if st.session_state.mostrar_reporte_img:
+                       renderizar_reporte_html(
                         toro_img, raza_img, st.session_state.username, "IMAGEN ESTÁTICA", m
                     )
 
@@ -1067,25 +1065,23 @@ elif menu == "🔴 Cámara Web en Vivo":
 
             m = res_c["metricas"]
 
-            col_vc1, col_vc2, col_vc3 = st.columns(3)
-            with col_vc1:
-                st.image(img_cam, caption="Captura Original", use_container_width=True)
-            with col_vc2:
-                st.image(res_c["imagen_anotada"], caption="Segmentación YOLOv8-Seg", use_container_width=True)
-            with col_vc3:
-                st.image(res_c["heatmap"], caption="Mapa de Calor de Densidad", use_container_width=True)
+            col_vc1, col_vc2 = st.columns(2)
+        with col_vc1:
+             st.image(img_cam, caption="Captura Original", use_container_width=True)
+        with col_vc2:
+             st.image(res_c["imagen_anotada"], caption="Detección Morfológica YOLOv8", use_container_width=True)
 
-            st.markdown("### 📊 Resumen de Análisis en Directo")
-            m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Espermatozoides", m["total_espermatozoides"], delta=f"Suciedad: {m['suciedad']}")
-            m2.metric("Morfología Normal", f"{m['pct_normal']}%", delta=m["diagnostico"])
-            m3.metric("Anómalos", f"{m['pct_anormal']}%", delta=f"{m['anormales']} cel.")
-            m4.metric("Dosis Viables Est.", f"{m['dosis_viables']} pajuelas")
+             st.markdown("### 📊 Resumen de Análisis en Directo")
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Espermatozoides", m["total_espermatozoides"], delta=f"Suciedad: {m['suciedad']}")
+        m2.metric("Morfología Normal", f"{m['pct_normal']}%", delta=m["diagnostico"])
+        m3.metric("Anómalos", f"{m['pct_anormal']}%", delta=f"{m['anormales']} cel.")
+        m4.metric("Dosis Viables Est.", f"{m['dosis_viables']} pajuelas")
 
-            st.dataframe(m["tabla_df"], use_container_width=True, hide_index=True)
+        st.dataframe(m["tabla_df"], use_container_width=True, hide_index=True)
 
-            col_acc1, col_acc2, col_acc3 = st.columns(3)
-            with col_acc1:
+        col_acc1, col_acc2, col_acc3 = st.columns(3)
+        with col_acc1:
                 if st.button("💾 Guardar en Historial (Cámara)"):
                     registro_cam = {
                         "usuario": st.session_state.username,
@@ -1100,11 +1096,11 @@ elif menu == "🔴 Cámara Web en Vivo":
                     guardar_base_datos(db)
                     st.success("✅ ¡Resultado guardado en historial!")
 
-            with col_acc2:
+        with col_acc2:
                 if st.button("👁️ Ver Reporte en Pantalla (Cámara)"):
                     st.session_state.mostrar_reporte_cam = True
 
-            with col_acc3:
+        with col_acc3:
                 if st.button("📄 Generar Archivo PDF (Cámara)"):
                     pdf_path = os.path.join(DATA_DIR, f"reporte_cam_{toro_cam}.pdf")
                     generar_pdf_oficial(
@@ -1119,8 +1115,8 @@ elif menu == "🔴 Cámara Web en Vivo":
                     st.session_state.pdf_generado = pdf_path
                     st.success("✅ ¡PDF de cámara generado!")
 
-            if st.session_state.pdf_generado and "reporte_cam_" in st.session_state.pdf_generado:
-                with open(st.session_state.pdf_generado, "rb") as archivo_pdf:
+                if st.session_state.pdf_generado and "reporte_cam_" in st.session_state.pdf_generado:
+                 with open(st.session_state.pdf_generado, "rb") as archivo_pdf:
                     st.download_button(
                         label="📥 Descargar Reporte Oficial en PDF (Cámara)",
                         data=archivo_pdf,
@@ -1128,8 +1124,8 @@ elif menu == "🔴 Cámara Web en Vivo":
                         mime="application/pdf",
                     )
 
-            if st.session_state.mostrar_reporte_cam:
-                renderizar_reporte_html(toro_cam, raza_cam, evaluador_cam, "CÁMARA WEB", m)
+                if st.session_state.mostrar_reporte_cam:
+                    renderizar_reporte_html(toro_cam, raza_cam, evaluador_cam, "CÁMARA WEB", m)
 
 # ------------------------------------------
 # 5. HISTORIAL Y REPORTES
