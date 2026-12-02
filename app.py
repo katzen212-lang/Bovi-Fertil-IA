@@ -629,6 +629,273 @@ def analizar_video_yolo(
 
 
 # ==========================================
+# CALCULADORA REPRODUCTIVA (ESTILO SPERM mCASA)
+# ==========================================
+def renderizar_calculadora_mcasa(vol_sidebar: float):
+    """Calculadora reproductiva estilo Sperm mCASA (Aidmics) para Bovinos y Aves."""
+    st.markdown("### 🧮 Calculadora Reproductiva de Campo (Estilo Sperm mCASA)")
+    st.markdown(
+        "<p style='color:#8B949E; margin-top:-8px; margin-bottom:16px;'>"
+        "Estimación de concentración (millones/mL), volumen de diluyente y dosis viables para <b>Bovinos</b> y <b>Aves</b>."
+        "</p>",
+        unsafe_allow_html=True,
+    )
+
+    protocolos = {
+        "🐄 Bovino — Pajuela Fina Estándar (0.25 mL | 20M viables/dosis)": {
+            "especie": "Bovino",
+            "vol_eyac_def": float(vol_sidebar),
+            "vol_dosis": 0.25,
+            "esp_por_dosis": 20.0,
+            "conc_def": 1100.0,
+            "mot_def": 75.0,
+            "norm_def": 80.0,
+        },
+        "🐄 Bovino — Pajuela Media (0.50 mL | 25M viables/dosis)": {
+            "especie": "Bovino",
+            "vol_eyac_def": float(vol_sidebar),
+            "vol_dosis": 0.50,
+            "esp_por_dosis": 25.0,
+            "conc_def": 1100.0,
+            "mot_def": 75.0,
+            "norm_def": 80.0,
+        },
+        "🐓 Aves (Gallo) — Dosis Fresca / Diluida (0.05 mL | 100M viables/dosis)": {
+            "especie": "Aves",
+            "vol_eyac_def": 0.50,
+            "vol_dosis": 0.05,
+            "esp_por_dosis": 100.0,
+            "conc_def": 3500.0,
+            "mot_def": 80.0,
+            "norm_def": 85.0,
+        },
+        "🐓 Aves (Gallo) — Dosis Estándar Inseminación (0.10 mL | 150M viables/dosis)": {
+            "especie": "Aves",
+            "vol_eyac_def": 0.60,
+            "vol_dosis": 0.10,
+            "esp_por_dosis": 150.0,
+            "conc_def": 3800.0,
+            "mot_def": 80.0,
+            "norm_def": 85.0,
+        },
+    }
+
+    col_top1, col_top2 = st.columns([2.2, 1])
+    with col_top1:
+        protocolo_sel = st.selectbox(
+            "Especie y Protocolo de Inseminación",
+            list(protocolos.keys()),
+        )
+    cfg = protocolos[protocolo_sel]
+
+    ultimo_res = (
+        st.session_state.get("res_vid")
+        or st.session_state.get("res_img")
+        or st.session_state.get("res_cam")
+    )
+
+    with col_top2:
+        st.markdown("<div style='margin-top:28px;'></div>", unsafe_allow_html=True)
+        if st.button(
+            "📥 Importar de Último Análisis IA",
+            disabled=(ultimo_res is None),
+            use_container_width=True,
+        ):
+            m_ia = ultimo_res["metricas"]
+            st.session_state["mcasa_celulas"] = int(m_ia["total_espermatozoides"])
+            st.session_state["mcasa_mot"] = float(m_ia["motilidad_progresiva"])
+            st.session_state["mcasa_norm"] = float(m_ia["pct_normal"])
+            st.success("Conteo y porcentajes importados desde YOLOv8-Seg.")
+
+    with st.expander("🔬 Paso 1 (Opcional): Calcular Concentración en Millones/mL desde Conteo Óptico", expanded=True):
+        metodo_conc = st.radio(
+            "Método de medición de concentración:",
+            [
+                "Cámara Microfluídica / Portaobjetos (Conteo IA YOLOv8)",
+                "Cámara de Neubauer (5 cuadros centrales)",
+                "Ingreso Manual Directo (Espectrofotómetro / Estimado)",
+            ],
+            horizontal=True,
+        )
+
+        if metodo_conc == "Cámara Microfluídica / Portaobjetos (Conteo IA YOLOv8)":
+            cc1, cc2, cc3 = st.columns(3)
+            with cc1:
+                celulas_campo = st.number_input(
+                    "Espermatozoides contados en campo",
+                    min_value=1,
+                    max_value=2000,
+                    value=int(st.session_state.get("mcasa_celulas", 85)),
+                )
+            with cc2:
+                dilucion_previa = st.number_input(
+                    "Factor de dilución de la gota (1 : X)",
+                    min_value=1,
+                    max_value=500,
+                    value=10 if cfg["especie"] == "Bovino" else 50,
+                    help="Ej: 10 si diluiste 1:10 antes de ver al microscopio; 1 si es semen puro.",
+                )
+            with cc3:
+                profundidad_um = st.selectbox(
+                    "Profundidad de cámara (µm)",
+                    [20, 10, 100],
+                    index=0,
+                    help="20 µm = chip estilo mCASA; 10 µm = Makler; 100 µm = Neubauer.",
+                )
+            factor_prof = 20.0 / float(profundidad_um)
+            conc_calculada = round(celulas_campo * dilucion_previa * factor_prof * 1.25, 1)
+            st.info(f"📊 Concentración óptica calculada: **{conc_calculada} millones de espermatozoides / mL**")
+
+        elif metodo_conc == "Cámara de Neubauer (5 cuadros centrales)":
+            cn1, cn2 = st.columns(2)
+            with cn1:
+                spz_5_cuadros = st.number_input(
+                    "Total espermatozoides en 5 cuadros medianos",
+                    min_value=1,
+                    max_value=5000,
+                    value=220,
+                )
+            with cn2:
+                dil_neubauer = st.number_input(
+                    "Dilución usada (ej. 1:200 → poner 200)",
+                    min_value=1,
+                    max_value=1000,
+                    value=200,
+                )
+            conc_calculada = round(spz_5_cuadros * 0.05 * dil_neubauer, 1)
+            st.info(f"📊 Concentración Neubauer calculada: **{conc_calculada} millones de espermatozoides / mL**")
+
+        else:
+            conc_calculada = st.number_input(
+                "Concentración conocida (millones / mL)",
+                min_value=10.0,
+                max_value=8000.0,
+                value=cfg["conc_def"],
+                step=25.0,
+            )
+
+    st.markdown("---")
+
+    col_in, col_out = st.columns([1.15, 1])
+
+    with col_in:
+        st.markdown(f"#### 2. Parámetros del Eyaculado ({cfg['especie']})")
+        c1, c2 = st.columns(2)
+        with c1:
+            vol_eyac = st.number_input(
+                "Volumen del eyaculado (mL)",
+                min_value=0.05,
+                max_value=30.0,
+                value=cfg["vol_eyac_def"],
+                step=0.05 if cfg["especie"] == "Aves" else 0.5,
+            )
+            mot_prog = st.slider(
+                "Motilidad Progresiva (%)",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(st.session_state.get("mcasa_mot", cfg["mot_def"])),
+                step=1.0,
+            )
+            vol_por_dosis = st.number_input(
+                "Volumen por dosis / pajuela (mL)",
+                min_value=0.02,
+                max_value=2.0,
+                value=cfg["vol_dosis"],
+                step=0.01 if cfg["especie"] == "Aves" else 0.05,
+            )
+
+        with c2:
+            conc_final_usar = st.number_input(
+                "Concentración a usar (millones / mL)",
+                min_value=1.0,
+                max_value=10000.0,
+                value=float(conc_calculada),
+                step=10.0,
+            )
+            morf_norm = st.slider(
+                "Morfología Normal (%)",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(st.session_state.get("mcasa_norm", cfg["norm_def"])),
+                step=1.0,
+            )
+            esp_objetivo = st.number_input(
+                "Espermatozoides viables / dosis (M)",
+                min_value=5.0,
+                max_value=500.0,
+                value=cfg["esp_por_dosis"],
+                step=5.0,
+            )
+
+    total_esp_eyac = vol_eyac * conc_final_usar
+    factor_viabilidad = (mot_prog / 100.0) * (morf_norm / 100.0)
+    total_viables = total_esp_eyac * factor_viabilidad
+
+    dosis_posibles = int(total_viables // esp_objetivo)
+    volumen_final_ml = round(dosis_posibles * vol_por_dosis, 2)
+    diluyente_agregar_ml = round(max(0.0, volumen_final_ml - vol_eyac), 2)
+    tasa_dilucion = round(diluyente_agregar_ml / vol_eyac, 2) if vol_eyac > 0 else 0.0
+    etiqueta_envase = "pajuelas" if cfg["especie"] == "Bovino" else "dosis (hembras)"
+
+    with col_out:
+        st.markdown("#### 3. Resultado de Dilución (Preparación mCASA)")
+
+        r1, r2 = st.columns(2)
+        r1.metric(
+            f"Total {etiqueta_envase.capitalize()}",
+            f"{dosis_posibles}",
+            delta=f"{vol_por_dosis} mL c/u",
+            delta_color="off",
+        )
+        r2.metric(
+            "Diluyente a Agregar",
+            f"{diluyente_agregar_ml} mL",
+            delta=f"Relación 1 : {tasa_dilucion}",
+            delta_color="normal",
+        )
+
+        r3, r4 = st.columns(2)
+        r3.metric(
+            "Espermatozoides Viables",
+            f"{round(total_viables, 1)} M",
+            delta=f"De {round(total_esp_eyac, 1)} M totales",
+            delta_color="off",
+        )
+        r4.metric(
+            "Volumen Final Mezcla",
+            f"{volumen_final_ml} mL",
+            delta=f"Eyaculado: {vol_eyac} mL",
+            delta_color="off",
+        )
+
+        if dosis_posibles == 0:
+            st.error(
+                "⚠️ El eyaculado no alcanza el mínimo de espermatozoides viables para 1 dosis."
+            )
+        elif volumen_final_ml < vol_eyac:
+            st.warning(
+                "⚠️ La concentración actual es menor a la requerida por dosis; no se debe diluir más."
+            )
+        else:
+            temp_ext = "35–37 °C" if cfg["especie"] == "Bovino" else "38–40 °C (o ambiente controlado)"
+            st.markdown(
+                f"""
+                <div class="report-container" style="margin-top:12px; padding:16px;">
+                    <div style="font-weight:600; color:#3FB950; margin-bottom:6px;">
+                        ✅ Instrucción de Dilución ({cfg['especie']})
+                    </div>
+                    <p style="margin:0; font-size:0.92rem; line-height:1.5;">
+                        Mezclar <b>{vol_eyac} mL</b> de semen con <b>{diluyente_agregar_ml} mL</b> de diluyente atemperado ({temp_ext})
+                        para obtener <b>{volumen_final_ml} mL</b> totales, rindiendo <b>{dosis_posibles} {etiqueta_envase}</b>
+                        de <b>{vol_por_dosis} mL</b> con <b>{esp_objetivo} millones</b> de espermatozoides viables cada una.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+
+# ==========================================
 # HISTORIAL CLÍNICO Y EXPEDIENTES
 # ==========================================
 def renderizar_historial_completo(db: dict, usuario_actual: str):
@@ -996,6 +1263,7 @@ OPCIONES_MENU = [
     "Análisis por Imagen",
     "Análisis por Video (15s Lab)",
     "Cámara Web en Vivo",
+    "Calculadora mCASA",
     "Historial y Reportes",
     "Configuración",
 ]
@@ -1203,15 +1471,20 @@ if menu == "Inicio":
             """
             <div class="lab-card">
                 <div>
-                    <div class="lab-card-title accent-green">📊 Criterio Andrológico BSE</div>
-                    <div class="lab-card-desc">Exclusión de artefactos (<code>dirt-particles</code>) y cálculo de dosis viables por eyaculado.</div>
+                    <div class="lab-card-title accent-green">🧮 Calculadora mCASA</div>
+                    <div class="lab-card-desc">Cálculo de concentración (millones/mL), volumen de diluyente y dosis viables para bovinos y aves.</div>
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        if st.button("Ver Criterios", key="btn_card_bse", use_container_width=True):
-            st.session_state.mostrar_criterios_bse = not st.session_state.mostrar_criterios_bse
+        st.button(
+            "Abrir Calculadora",
+            key="btn_card_mcasa",
+            on_click=cambiar_seccion,
+            args=("Calculadora mCASA",),
+            use_container_width=True,
+        )
 
     with col_3:
         st.markdown(
@@ -1232,13 +1505,6 @@ if menu == "Inicio":
             args=("Historial y Reportes",),
             use_container_width=True,
         )
-
-    if st.session_state.mostrar_criterios_bse:
-        with st.expander("📋 Parámetros de Clasificación Andrológica (Norma BSE Bovina)", expanded=True):
-            c_bse1, c_bse2, c_bse3 = st.columns(3)
-            c_bse1.metric("Morfología Normal", "≥ 70.0%", delta="Requisito APTO")
-            c_bse2.metric("Defectos Primarios", "≤ 15.0%", delta="Gotas proximales / Cabeza")
-            c_bse3.metric("Dosis Estándar", "20M / pajuela", delta="0.25 mL viable")
 
     st.markdown("<div style='margin-top: 24px;'></div>", unsafe_allow_html=True)
     st.markdown("#### Últimos Análisis Realizados")
@@ -1655,19 +1921,26 @@ elif menu == "Cámara Web en Vivo":
 
 
 # ==========================================
-# 5. HISTORIAL Y REPORTES
+# 5. CALCULADORA mCASA (BOVINOS Y AVES)
+# ==========================================
+elif menu == "Calculadora mCASA":
+    renderizar_calculadora_mcasa(vol_eyaculado)
+
+
+# ==========================================
+# 6. HISTORIAL Y REPORTES
 # ==========================================
 elif menu == "Historial y Reportes":
     renderizar_historial_completo(db, st.session_state.username)
 
 
 # ==========================================
-# 6. CONFIGURACIÓN
+# 7. CONFIGURACIÓN
 # ==========================================
 elif menu == "Configuración":
     st.markdown("### Configuración del Sistema")
     st.write(f"**Usuario actual:** `{st.session_state.username}`")
-    st.write("**Versión del software:** Bovi-Fertil-IA v8.3 (YOLOv8-Seg Integrado)")
+    st.write("**Versión del software:** Bovi-Fertil-IA v8.5 (YOLOv8-Seg + Calculadora mCASA)")
     st.write(f"**Estado del modelo:** `{ruta_modelo if ruta_modelo else 'No detectado'}`")
 
     if modelo_yolo is not None:
