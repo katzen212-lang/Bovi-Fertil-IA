@@ -632,7 +632,7 @@ def analizar_video_yolo(
 # CALCULADORA REPRODUCTIVA (ESTILO SPERM mCASA)
 # ==========================================
 def renderizar_calculadora_mcasa(vol_sidebar: float):
-    """Calculadora reproductiva estilo Sperm mCASA (Aidmics) para Bovinos y Aves."""
+    """Calculadora reproductiva para Bovinos y Aves."""
     st.markdown("### 🧮 Calculadora Reproductiva de Campo (Estilo Sperm mCASA)")
     st.markdown(
         "<p style='color:#8B949E; margin-top:-8px; margin-bottom:16px;'>"
