@@ -1,7 +1,7 @@
-streamlit
+﻿streamlit
 ultralytics
 opencv-python-headless
 pillow
 pandas
 numpy
-fpdf2
+fpdf
