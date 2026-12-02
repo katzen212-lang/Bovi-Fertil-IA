@@ -633,7 +633,7 @@ def analizar_video_yolo(
 # ==========================================
 def renderizar_calculadora_mcasa(vol_sidebar: float):
     """Calculadora reproductiva para Bovinos y Aves."""
-    st.markdown("### 🧮 Calculadora Reproductiva de Campo (Estilo Sperm mCASA)")
+    st.markdown("### 🧮 Calculadora Reproductiva de Campo")
     st.markdown(
         "<p style='color:#8B949E; margin-top:-8px; margin-bottom:16px;'>"
         "Estimación de concentración (millones/mL), volumen de diluyente y dosis viables para <b>Bovinos</b> y <b>Aves</b>."
